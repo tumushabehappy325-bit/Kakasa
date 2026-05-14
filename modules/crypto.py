@@ -1,57 +1,89 @@
 """
-crypto.py - Fernet symmetric encryption for metadata
+crypto.py
+SecureSeal - Fernet symmetric encryption utility for metadata
 """
+
 import os
 import json
 import base64
 from cryptography.fernet import Fernet, InvalidToken
 
-# Fixed key stored alongside sealed images; in production this would be a secrets manager
+
+# ======================
+# Key management
+# ======================
+
 _KEY_FILE = os.path.join(os.path.dirname(__file__), ".seal_key")
 
 
-def load_or_create_key() -> bytes:
-    """Load persistent Fernet key or generate a new one."""
+def _load_or_create_key() -> bytes:
+    """
+    Load existing encryption key or create a new one.
+    Key is stored locally for consistent encryption/decryption.
+    """
     if os.path.exists(_KEY_FILE):
         with open(_KEY_FILE, "rb") as f:
-            return f.read().strip()
+            return f.read()
+
     key = Fernet.generate_key()
+
     with open(_KEY_FILE, "wb") as f:
         f.write(key)
+
     return key
 
 
-def get_fernet() -> Fernet:
-    return Fernet(load_or_create_key())
+def _get_cipher() -> Fernet:
+    """Return initialized Fernet cipher."""
+    return Fernet(_load_or_create_key())
 
 
-def encrypt_metadata(metadata: dict) -> bytes:
+# ======================
+# Core encryption logic
+# ======================
+
+def encrypt(data: dict | str) -> str:
     """
-    Serialize metadata dict to JSON and encrypt with Fernet.
-    Returns raw encrypted bytes.
+    Encrypt metadata (dict or JSON string) and return base64 string.
+    Safe for embedding in steganography or storage.
     """
-    f = get_fernet()
-    payload = json.dumps(metadata, ensure_ascii=False).encode("utf-8")
-    return f.encrypt(payload)
+    if isinstance(data, dict):
+        payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    else:
+        payload = str(data).encode("utf-8")
+
+    encrypted = _get_cipher().encrypt(payload)
+    return base64.b64encode(encrypted).decode("utf-8")
 
 
-def decrypt_metadata(encrypted_bytes: bytes) -> dict:
+def decrypt(token: str) -> dict | str:
     """
-    Decrypt Fernet-encrypted bytes and deserialize JSON.
-    Raises InvalidToken on failure.
+    Decrypt base64-encoded token.
+    Returns dict if JSON, otherwise raw string.
     """
-    f = get_fernet()
-    payload = f.decrypt(encrypted_bytes)
-    return json.loads(payload.decode("utf-8"))
+    try:
+        raw = base64.b64decode(token.encode("utf-8"))
+        decrypted = _get_cipher().decrypt(raw).decode("utf-8")
+
+        # Try JSON parsing (metadata case)
+        try:
+            return json.loads(decrypted)
+        except json.JSONDecodeError:
+            return decrypted
+
+    except InvalidToken:
+        raise ValueError("Invalid or corrupted encrypted data")
 
 
-def encrypt_to_b64(metadata: dict) -> str:
-    """Encrypt metadata and return base64 string safe for embedding."""
-    raw = encrypt_metadata(metadata)
-    return base64.b64encode(raw).decode("ascii")
+# ======================
+# Backward compatibility (optional)
+# ======================
+
+def encrypt_data(data: dict | str) -> str:
+    """Alias for older app versions."""
+    return encrypt(data)
 
 
-def decrypt_from_b64(b64_str: str) -> dict:
-    """Decode base64 and decrypt back to metadata dict."""
-    raw = base64.b64decode(b64_str.encode("ascii"))
-    return decrypt_metadata(raw)
+def decrypt_data(token: str) -> dict | str:
+    """Alias for older app versions."""
+    return decrypt(token)

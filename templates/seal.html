@@ -6,116 +6,109 @@
 
   <div class="page-header">
     <h1>🔏 Seal a Document</h1>
-    <p>Upload your document image + institution logo, enter metadata, and receive a cryptographically authenticated sealed image.</p>
-  </div>
-
-  <div class="progress-steps">
-    <div class="progress-step active" id="ps1"></div>
-    <div class="progress-step" id="ps2"></div>
-    <div class="progress-step" id="ps3"></div>
-    <div class="progress-step" id="ps4"></div>
-    <div class="progress-step" id="ps5"></div>
+    <p>Upload a document image and your institution logo to embed three layers of security: watermarking, encryption, and steganography.</p>
   </div>
 
   <div class="alert alert-error" id="seal-error"></div>
 
-  <!-- Upload Section -->
-  <div class="card" id="form-section">
-    <div class="card-title">Document &amp; Logo Upload</div>
+  <!-- FORM SECTION -->
+  <div id="form-section" class="card">
+    <div class="card-title">Document & Metadata</div>
+    
     <div class="grid-2">
+      <!-- Document Upload -->
       <div class="form-group">
         <label>Document Image</label>
         <div class="dropzone" data-preview="doc-preview">
-          <input type="file" id="doc-file" accept=".png,.jpg,.jpeg,.bmp,.tiff"/>
+          <input type="file" id="doc-file" accept=".png,.jpg,.jpeg,.gif"/>
           <div class="dropzone-icon">📄</div>
           <div class="dropzone-text">Drop document here or click</div>
-          <div class="dropzone-sub">PNG, JPG, BMP · Max 32MB</div>
+          <div class="dropzone-sub">PNG, JPG, or GIF image</div>
           <div class="dropzone-filename"></div>
         </div>
         <img class="img-preview" id="doc-preview" alt="Document preview"/>
       </div>
+
+      <!-- Logo Upload -->
       <div class="form-group">
         <label>Institution Logo</label>
         <div class="dropzone" data-preview="logo-preview">
-          <input type="file" id="logo-file" accept=".png,.jpg,.jpeg,.bmp"/>
+          <input type="file" id="logo-file" accept=".png,.jpg,.jpeg,.gif"/>
           <div class="dropzone-icon">🏛️</div>
           <div class="dropzone-text">Drop logo here or click</div>
-          <div class="dropzone-sub">PNG with transparency recommended</div>
+          <div class="dropzone-sub">PNG, JPG, or GIF image (transparent background recommended)</div>
           <div class="dropzone-filename"></div>
         </div>
         <img class="img-preview" id="logo-preview" alt="Logo preview"/>
       </div>
     </div>
 
-    <div class="divider"></div>
-    <div class="card-title">Document Metadata</div>
-
-    <div class="grid-2">
-      <div class="form-group">
-        <label>Owner / Recipient Name</label>
-        <input type="text" id="owner" placeholder="e.g. Jane Doe" autocomplete="off"/>
-      </div>
-      <div class="form-group">
-        <label>Document ID</label>
-        <input type="text" id="doc_id" placeholder="e.g. CERT-2024-001" autocomplete="off"/>
-      </div>
+    <!-- Metadata Fields -->
+    <div class="form-group">
+      <label>Owner Name</label>
+      <input type="text" id="owner" placeholder="e.g., John Smith"/>
     </div>
+
+    <div class="form-group">
+      <label>Document ID</label>
+      <input type="text" id="doc_id" placeholder="e.g., CERT-2025-001"/>
+    </div>
+
     <div class="form-group">
       <label>University / Institution</label>
-      <input type="text" id="university" placeholder="e.g. Makerere University" autocomplete="off"/>
+      <input type="text" id="university" placeholder="e.g., Harvard University"/>
     </div>
 
     <button class="btn btn-primary btn-full" id="seal-btn" onclick="sealDocument()">
-      🔏 Generate Sealed Document
+      🔐 Seal Document
     </button>
   </div>
 
-  <!-- Loader -->
+  <!-- LOADER SECTION -->
   <div class="loader" id="seal-loader">
     <div class="spinner"></div>
-    <div class="loader-text" id="loader-msg">Processing document...</div>
+    <div class="loader-text" id="loader-msg">Initializing...</div>
+    <div class="progress-steps">
+      <div class="progress-step active" id="ps1"></div>
+      <div class="progress-step" id="ps2"></div>
+      <div class="progress-step" id="ps3"></div>
+      <div class="progress-step" id="ps4"></div>
+      <div class="progress-step" id="ps5"></div>
+    </div>
   </div>
 
-  <!-- Result Section -->
+  <!-- RESULT SECTION -->
   <div id="seal-result" class="hidden">
-    <div class="card" style="border-color: rgba(0,212,170,0.3); background: rgba(0,212,170,0.04);">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:1.5rem;">
-        <div style="font-size:2rem;">✅</div>
-        <div>
-          <div style="font-weight:800; font-size:1.1rem; color:var(--accent2);">Document Sealed Successfully</div>
-          <div style="font-family:var(--mono); font-size:0.78rem; color:var(--text-dim); margin-top:2px;">All layers applied: watermark + steganography + encryption</div>
-        </div>
+    <div class="card">
+      <div class="card-title">✅ Document Sealed Successfully</div>
+      
+      <div style="text-align:center; margin-bottom:1.5rem;">
+        <img id="sealed-preview" alt="Sealed document preview" style="max-width:100%; max-height:300px; border:1px solid var(--border); border-radius:var(--radius-sm);"/>
       </div>
 
-      <div class="card-title">Sealed Document</div>
-      <div style="display:flex; gap:1rem; align-items:flex-start; flex-wrap:wrap;">
-        <img id="sealed-preview" style="max-width:280px; max-height:200px; object-fit:contain; border-radius:8px; border:1px solid var(--border);" alt="Sealed document"/>
-        <div style="flex:1; min-width:200px;">
-          <a id="download-link" class="download-link" download>
-            ⬇️ Download Sealed Image (.png)
-          </a>
-          <div style="margin-top:1rem; font-family:var(--mono); font-size:0.75rem; color:var(--text-dim);">
-            Save this file. It contains:
-            <ul style="margin-top:6px; padding-left:1.2rem; line-height:2;">
-              <li>Embedded watermark/logo</li>
-              <li>LSB-hidden encrypted payload</li>
-              <li>SHA-256 content fingerprint</li>
-            </ul>
-          </div>
-        </div>
+      <div style="margin-bottom:1.5rem;">
+        <a id="download-link" class="download-link" href="#" download>
+          💾 Download Sealed Image
+        </a>
       </div>
 
-      <div class="divider"></div>
-      <div class="card-title">Embedded Metadata</div>
-      <table class="meta-table" id="result-meta"></table>
+      <!-- Metadata Summary -->
+      <div style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); padding:1rem; margin-bottom:1.5rem;">
+        <div style="font-family:var(--mono); font-size:0.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:0.8rem;">Sealed Metadata</div>
+        <table class="meta-table" id="result-meta"></table>
+      </div>
     </div>
 
+    <!-- Sealing Steps Breakdown -->
     <div class="card">
-      <div class="card-title">Processing Summary</div>
+      <div class="card-title">Sealing Steps</div>
       <ul class="step-list" id="seal-steps"></ul>
     </div>
 
-    <button class="btn btn-secondary btn-full" onclick="resetForm()">🔄 Seal Another Document</button>
+    <!-- Action Buttons -->
+    <div style="display:flex; gap:1rem;">
+      <button class="btn btn-secondary" style="flex:1;" onclick="resetForm()">🔄 Seal Another Document</button>
+    </div>
   </div>
 
 </div>
@@ -123,139 +116,182 @@
 
 {% block scripts %}
 <script>
-const steps = [
-  { id: 'ps1', label: 'Reading files' },
-  { id: 'ps2', label: 'Running OCR' },
-  { id: 'ps3', label: 'Embedding watermark' },
-  { id: 'ps4', label: 'Encrypting metadata' },
-  { id: 'ps5', label: 'Hiding with steganography' },
-];
-
-function setStep(n) {
-  steps.forEach((s, i) => {
-    const el = document.getElementById(s.id);
-    el.className = 'progress-step' + (i < n ? ' done' : i === n ? ' active' : '');
-  });
-  if (n < steps.length) {
-    document.getElementById('loader-msg').textContent = steps[n].label + '...';
-  }
-}
-
-async function sealDocument() {
-  const docFile = document.getElementById('doc-file').files[0];
-  const logoFile = document.getElementById('logo-file').files[0];
-  const owner = document.getElementById('owner').value.trim();
-  const docId = document.getElementById('doc_id').value.trim();
-  const university = document.getElementById('university').value.trim();
-
-  const errEl = document.getElementById('seal-error');
-  errEl.className = 'alert alert-error';
-
-  if (!docFile) return showError('Please upload a document image.');
-  if (!logoFile) return showError('Please upload a logo image.');
-  if (!owner) return showError('Please enter the owner name.');
-  if (!docId) return showError('Please enter a document ID.');
-  if (!university) return showError('Please enter the university/institution name.');
-
-  // Show loader
-  document.getElementById('form-section').classList.add('hidden');
-  document.getElementById('seal-result').classList.add('hidden');
-  document.getElementById('seal-loader').classList.add('active');
-  document.getElementById('seal-btn').disabled = true;
-
-  setStep(0);
-  const stepTimer = [
-    setTimeout(() => setStep(1), 400),
-    setTimeout(() => setStep(2), 1200),
-    setTimeout(() => setStep(3), 2000),
-    setTimeout(() => setStep(4), 2800),
+  const steps = [
+    { id: 'ps1', label: 'Reading files' },
+    { id: 'ps2', label: 'Running OCR' },
+    { id: 'ps3', label: 'Embedding watermark' },
+    { id: 'ps4', label: 'Encrypting metadata' },
+    { id: 'ps5', label: 'Hiding with steganography' },
   ];
-
-  const fd = new FormData();
-  fd.append('document', docFile);
-  fd.append('logo', logoFile);
-  fd.append('owner', owner);
-  fd.append('doc_id', docId);
-  fd.append('university', university);
-
-  try {
-    const resp = await fetch('/seal', { method: 'POST', body: fd });
-    const data = await resp.json();
-    stepTimer.forEach(clearTimeout);
-    setStep(5);
-
-    document.getElementById('seal-loader').classList.remove('active');
-
-    if (!data.success) {
-      showError(data.error || 'Unknown error');
+  
+  function setStep(n) {
+    steps.forEach((s, i) => {
+      const el = document.getElementById(s.id);
+      el.className = 'progress-step' + (i < n ? ' done' : i === n ? ' active' : '');
+    });
+  
+    if (n < steps.length) {
+      document.getElementById('loader-msg').textContent =
+        (steps[n]?.label || 'Processing') + '...';
+    }
+  }
+  
+  function safeMetaTable(metadata) {
+    if (!metadata || typeof metadata !== "object") {
+      return "<tr><td colspan='2'>No metadata available</td></tr>";
+    }
+  
+    return Object.entries(metadata)
+      .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+      .join('');
+  }
+  
+  async function sealDocument() {
+    const docFile = document.getElementById('doc-file').files[0];
+    const logoFile = document.getElementById('logo-file').files[0];
+  
+    const owner = document.getElementById('owner').value.trim();
+    const docId = document.getElementById('doc_id').value.trim();
+    const university = document.getElementById('university').value.trim();
+  
+    if (!docFile) return showError('Please upload a document image.');
+    if (!logoFile) return showError('Please upload a logo image.');
+    if (!owner) return showError('Please enter the owner name.');
+    if (!docId) return showError('Please enter a document ID.');
+    if (!university) return showError('Please enter the university/institution name.');
+  
+    document.getElementById('form-section').classList.add('hidden');
+    document.getElementById('seal-result').classList.add('hidden');
+    document.getElementById('seal-loader').classList.add('active');
+    document.getElementById('seal-btn').disabled = true;
+  
+    setStep(0);
+  
+    const stepTimer = [
+      setTimeout(() => setStep(1), 400),
+      setTimeout(() => setStep(2), 1200),
+      setTimeout(() => setStep(3), 2000),
+      setTimeout(() => setStep(4), 2800),
+    ];
+  
+    const fd = new FormData();
+    fd.append('document', docFile);
+    fd.append('logo', logoFile);
+    fd.append('owner', owner);
+    fd.append('doc_id', docId);
+    fd.append('university', university);
+  
+    try {
+      const resp = await fetch('/seal', { method: 'POST', body: fd });
+      const data = await resp.json();
+  
+      stepTimer.forEach(clearTimeout);
+      setStep(5);
+  
+      document.getElementById('seal-loader').classList.remove('active');
+  
+      // ❌ SAFE FAILURE HANDLING
+      if (!data || data.success !== true) {
+        showError(data?.error || 'Sealing failed');
+        document.getElementById('form-section').classList.remove('hidden');
+        document.getElementById('seal-btn').disabled = false;
+        return;
+      }
+  
+      // ======================
+      // Safe metadata handling
+      // ======================
+      const metadata = data.metadata || {};
+  
+      // Preview image
+      const imgUrl = `/uploads/${data.file}`;
+      document.getElementById('sealed-preview').src = imgUrl;
+  
+      const dl = document.getElementById('download-link');
+      dl.href = imgUrl;
+      dl.download = data.file || "sealed.png";
+  
+      // Metadata table (SAFE)
+      document.getElementById('result-meta').innerHTML = safeMetaTable(metadata);
+  
+      // Safe hash handling
+      const hash = metadata.doc_hash || "";
+  
+      const sealStepDefs = [
+        {
+          icon: '📝',
+          name: 'OCR Hash Computed',
+          detail: hash
+            ? `SHA-256: ${hash.slice(0, 24)}...`
+            : "SHA-256: not available"
+        },
+        {
+          icon: '🖼️',
+          name: 'Watermark Embedded',
+          detail: 'Invisible watermark applied'
+        },
+        {
+          icon: '🗝️',
+          name: 'Metadata Encrypted',
+          detail: 'Fernet encryption applied'
+        },
+        {
+          icon: '🔐',
+          name: 'Steganography Applied',
+          detail: 'LSB encoding completed'
+        },
+        {
+          icon: '💾',
+          name: 'File Saved',
+          detail: data.file || 'unknown file'
+        },
+      ];
+  
+      document.getElementById('seal-steps').innerHTML = sealStepDefs
+        .map((s, i) => `
+          <li class="step-item">
+            <div class="step-number">${i + 1}</div>
+            <div class="step-content">
+              <div class="step-name">${s.icon} ${s.name}</div>
+              <div class="step-detail">${s.detail}</div>
+            </div>
+            <span class="chip chip-pass">✓ done</span>
+          </li>
+        `)
+        .join('');
+  
+      document.getElementById('seal-result').classList.remove('hidden');
+  
+    } catch (e) {
+      stepTimer.forEach(clearTimeout);
+  
+      document.getElementById('seal-loader').classList.remove('active');
       document.getElementById('form-section').classList.remove('hidden');
       document.getElementById('seal-btn').disabled = false;
-      return;
+  
+      showError('Network error: ' + (e?.message || 'unknown error'));
     }
-
-    // Populate result
-    const imgUrl = `/uploads/${data.filename}`;
-    document.getElementById('sealed-preview').src = imgUrl;
-    const dl = document.getElementById('download-link');
-    dl.href = imgUrl;
-    dl.download = data.filename;
-
-    // Metadata table
-    const metaHtml = Object.entries(data.metadata).map(([k,v]) =>
-      `<tr><td>${k}</td><td>${v}</td></tr>`
-    ).join('');
-    document.getElementById('result-meta').innerHTML = metaHtml;
-
-    // Steps summary
-    const sealStepDefs = [
-      { icon: '📝', name: 'OCR Hash Computed', detail: `SHA-256: ${data.metadata.doc_hash.slice(0,24)}...` },
-      { icon: '🖼️', name: 'Watermark Embedded', detail: 'Logo blended into bottom-right corner (α=0.35)' },
-      { icon: '🗝️', name: 'Metadata Encrypted', detail: `Fernet (AES-128-CBC+HMAC) · ${data.encrypted_length} chars` },
-      { icon: '🔐', name: 'LSB Steganography Applied', detail: `Payload hidden in red channel LSBs` },
-      { icon: '💾', name: 'Sealed Image Saved', detail: `${data.filename}` },
-    ];
-    document.getElementById('seal-steps').innerHTML = sealStepDefs.map((s, i) =>
-      `<li class="step-item">
-        <div class="step-number">${i+1}</div>
-        <div class="step-content">
-          <div class="step-name">${s.icon} ${s.name}</div>
-          <div class="step-detail">${s.detail}</div>
-        </div>
-        <span class="chip chip-pass">✓ done</span>
-      </li>`
-    ).join('');
-
-    document.getElementById('seal-result').classList.remove('hidden');
-
-  } catch(e) {
-    stepTimer.forEach(clearTimeout);
-    document.getElementById('seal-loader').classList.remove('active');
+  }
+  
+  function showError(msg) {
+    const el = document.getElementById('seal-error');
+    el.textContent = '⚠ ' + msg;
+    el.classList.add('active');
+  }
+  
+  function resetForm() {
+    document.getElementById('seal-result').classList.add('hidden');
+    document.getElementById('seal-error').classList.remove('active');
     document.getElementById('form-section').classList.remove('hidden');
     document.getElementById('seal-btn').disabled = false;
-    showError('Network error: ' + e.message);
+  
+    ['doc-file', 'logo-file'].forEach(id => document.getElementById(id).value = '');
+    ['owner', 'doc_id', 'university'].forEach(id => document.getElementById(id).value = '');
+  
+    document.getElementById('ps1').className = 'progress-step active';
+    document.querySelectorAll('.progress-step').forEach((el, i) => {
+      if (i > 0) el.className = 'progress-step';
+    });
   }
-}
-
-function showError(msg) {
-  const el = document.getElementById('seal-error');
-  el.textContent = '⚠ ' + msg;
-  el.classList.add('active');
-}
-
-function resetForm() {
-  document.getElementById('seal-result').classList.add('hidden');
-  document.getElementById('seal-error').classList.remove('active');
-  document.getElementById('form-section').classList.remove('hidden');
-  document.getElementById('seal-btn').disabled = false;
-  ['doc-file','logo-file'].forEach(id => document.getElementById(id).value = '');
-  ['doc-preview','logo-preview'].forEach(id => {
-    const el = document.getElementById(id);
-    el.src=''; el.classList.remove('active');
-  });
-  document.querySelectorAll('.dropzone-filename').forEach(el => el.style.display='none');
-  document.querySelectorAll('.progress-step').forEach(el => el.className='progress-step');
-  document.getElementById('ps1').className = 'progress-step active';
-  ['owner','doc_id','university'].forEach(id => document.getElementById(id).value = '');
-}
 </script>
 {% endblock %}

@@ -1,6 +1,8 @@
 """
-verify.py - Full verification pipeline
+verify.py - SecureSeal verification pipeline (clean version)
 """
+
+import json
 import numpy as np
 import cv2
 from PIL import Image
@@ -8,16 +10,20 @@ from cryptography.fernet import InvalidToken
 
 from modules.watermark import detect_watermark, pil_to_cv2
 from modules.stego import decode as stego_decode
-from modules.crypto import decrypt_from_b64
+from modules.crypto import decrypt
 from modules.ocr import validate_ocr
 
 
+# ======================
 # Result constants
+# ======================
+
 RESULT_VALID = "VALID"
 RESULT_INVALID = "INVALID"
 RESULT_TAMPERED = "TAMPERED"
 RESULT_COUNTERFEIT = "COUNTERFEIT"
 RESULT_SUSPICIOUS = "SUSPICIOUS"
+
 
 RESULT_COLORS = {
     RESULT_VALID: "#00c896",
@@ -36,106 +42,127 @@ RESULT_ICONS = {
 }
 
 
+# ======================
+# Main verification
+# ======================
+
+def compare_watermarks(doc_image: Image.Image, reference_logo: Image.Image) -> bool:
+    """
+    Compare watermark in document with reference logo.
+    Returns True if watermark matches (detected), False otherwise.
+    """
+    try:
+        doc_cv2 = pil_to_cv2(doc_image)
+        logo_cv2 = pil_to_cv2(reference_logo)
+
+        doc_bgr = cv2.cvtColor(doc_cv2, cv2.COLOR_BGRA2BGR) if doc_cv2.shape[2] == 4 else doc_cv2
+        logo_bgr = cv2.cvtColor(logo_cv2, cv2.COLOR_BGRA2BGR) if logo_cv2.shape[2] == 4 else logo_cv2
+
+        wm_result = detect_watermark(doc_bgr, logo_bgr)
+        return wm_result["found"]
+    except Exception:
+        return False
+
+
+def extract_hidden_message(doc_image: Image.Image) -> str:
+    """
+    Extract hidden message from document image.
+    Returns the decrypted metadata as string, or None if failed.
+    """
+    try:
+        secret = stego_decode(doc_image)
+        metadata = decrypt(secret)
+        return json.dumps(metadata)
+    except Exception:
+        return None
+
+
 def verify_document(doc_image: Image.Image, logo_image: Image.Image) -> dict:
-    """
-    Full 5-step verification pipeline.
-    
-    Returns dict with:
-    - result: one of VALID / INVALID / TAMPERED / COUNTERFEIT / SUSPICIOUS
-    - steps: list of step dicts {name, status, detail}
-    - metadata: decrypted metadata if available
-    - ocr_info: OCR details if available
-    """
     steps = []
     metadata = None
     ocr_info = None
 
-    # ── Step 1: Watermark Detection ─────────────────────────────────────────
+    # =========================================================
+    # STEP 1: Watermark detection
+    # =========================================================
     try:
         doc_cv2 = pil_to_cv2(doc_image)
         logo_cv2 = pil_to_cv2(logo_image)
 
-        # Convert to BGR for matchTemplate
-        if doc_cv2.shape[2] == 4:
-            doc_bgr = cv2.cvtColor(doc_cv2, cv2.COLOR_BGRA2BGR)
-        else:
-            doc_bgr = doc_cv2
-
-        if logo_cv2.shape[2] == 4:
-            logo_bgr = cv2.cvtColor(logo_cv2, cv2.COLOR_BGRA2BGR)
-        else:
-            logo_bgr = logo_cv2
+        doc_bgr = cv2.cvtColor(doc_cv2, cv2.COLOR_BGRA2BGR) if doc_cv2.shape[2] == 4 else doc_cv2
+        logo_bgr = cv2.cvtColor(logo_cv2, cv2.COLOR_BGRA2BGR) if logo_cv2.shape[2] == 4 else logo_cv2
 
         wm_result = detect_watermark(doc_bgr, logo_bgr)
+
         wm_found = wm_result["found"]
         wm_conf = wm_result["confidence"]
 
         steps.append({
             "name": "Watermark Detection",
             "status": "PASS" if wm_found else "FAIL",
-            "detail": f"Confidence: {wm_conf:.2%} (threshold: {wm_result['threshold']:.0%})",
+            "detail": f"Confidence: {wm_conf:.2%}",
             "icon": "🔍"
         })
+
+        if not wm_found:
+            return _build_result(
+                RESULT_INVALID, steps, metadata, ocr_info,
+                "No watermark detected. Document is invalid or not sealed."
+            )
+
     except Exception as e:
-        wm_found = False
-        steps.append({
-            "name": "Watermark Detection",
-            "status": "ERROR",
-            "detail": f"Error: {str(e)}",
-            "icon": "🔍"
-        })
+        return _build_result(
+            RESULT_INVALID, steps, metadata, ocr_info,
+            f"Watermark detection failed: {str(e)}"
+        )
 
-    if not wm_found:
-        return _build_result(RESULT_INVALID, steps, metadata, ocr_info,
-                             "No watermark detected. Document is INVALID or not sealed.")
-
-    # ── Step 2: Steganography Extraction ────────────────────────────────────
+    # =========================================================
+    # STEP 2: Steganography extraction
+    # =========================================================
     try:
         secret = stego_decode(doc_image)
-        stego_ok = True
+
         steps.append({
-            "name": "Hidden Data Extraction (LSB)",
+            "name": "Steganography Extraction",
             "status": "PASS",
-            "detail": f"Hidden payload found ({len(secret)} chars)",
+            "detail": f"Hidden payload extracted ({len(secret)} chars)",
             "icon": "🔐"
         })
+
     except Exception as e:
-        stego_ok = False
-        steps.append({
-            "name": "Hidden Data Extraction (LSB)",
-            "status": "FAIL",
-            "detail": f"No hidden data found: {str(e)}",
-            "icon": "🔐"
-        })
+        return _build_result(
+            RESULT_TAMPERED, steps, metadata, ocr_info,
+            f"Hidden data missing or corrupted: {str(e)}"
+        )
 
-    if not stego_ok:
-        return _build_result(RESULT_TAMPERED, steps, metadata, ocr_info,
-                             "Watermark present but hidden data is missing or corrupted. Document may be TAMPERED.")
-
-    # ── Step 3: Decryption ──────────────────────────────────────────────────
+    # =========================================================
+    # STEP 3: Decryption
+    # =========================================================
     try:
-        metadata = decrypt_from_b64(secret)
-        decrypt_ok = True
+        metadata = decrypt(secret)
+
         steps.append({
-            "name": "Metadata Decryption (Fernet)",
+            "name": "Decryption",
             "status": "PASS",
-            "detail": f"Decrypted {len(metadata)} metadata fields",
-            "icon": "🗝️"
-        })
-    except (InvalidToken, Exception) as e:
-        decrypt_ok = False
-        steps.append({
-            "name": "Metadata Decryption (Fernet)",
-            "status": "FAIL",
-            "detail": f"Decryption failed — wrong key or tampered data",
+            "detail": f"Metadata fields: {len(metadata)}",
             "icon": "🗝️"
         })
 
-    if not decrypt_ok:
-        return _build_result(RESULT_COUNTERFEIT, steps, metadata, ocr_info,
-                             "Decryption failed. Payload was forged or encrypted with a different key. COUNTERFEIT.")
+    except InvalidToken:
+        return _build_result(
+            RESULT_COUNTERFEIT, steps, metadata, ocr_info,
+            "Invalid encryption key or tampered payload (COUNTERFEIT)."
+        )
 
-    # ── Step 4: Metadata Field Validation ───────────────────────────────────
+    except Exception as e:
+        return _build_result(
+            RESULT_COUNTERFEIT, steps, metadata, ocr_info,
+            f"Decryption error: {str(e)}"
+        )
+
+    # =========================================================
+    # STEP 4: Metadata validation
+    # =========================================================
     required_fields = ["university", "doc_id", "owner", "timestamp", "doc_hash"]
     missing = [f for f in required_fields if f not in metadata]
 
@@ -143,70 +170,90 @@ def verify_document(doc_image: Image.Image, logo_image: Image.Image) -> dict:
         steps.append({
             "name": "Metadata Validation",
             "status": "FAIL",
-            "detail": f"Missing fields: {', '.join(missing)}",
-            "icon": "📋"
-        })
-        return _build_result(RESULT_COUNTERFEIT, steps, metadata, ocr_info,
-                             f"Metadata incomplete — missing: {', '.join(missing)}. COUNTERFEIT.")
-    else:
-        steps.append({
-            "name": "Metadata Validation",
-            "status": "PASS",
-            "detail": f"All fields present: {', '.join(required_fields)}",
+            "detail": f"Missing: {', '.join(missing)}",
             "icon": "📋"
         })
 
-    # ── Step 5: OCR Validation ───────────────────────────────────────────────
-    stored_hash = metadata.get("doc_hash", "")
+        return _build_result(
+            RESULT_COUNTERFEIT, steps, metadata, ocr_info,
+            f"Missing metadata fields: {', '.join(missing)}"
+        )
+
+    steps.append({
+        "name": "Metadata Validation",
+        "status": "PASS",
+        "detail": "All required fields present",
+        "icon": "📋"
+    })
+
+    # =========================================================
+    # STEP 5: OCR validation
+    # =========================================================
     try:
-        ocr_info = validate_ocr(doc_image, stored_hash)
-        ocr_match = ocr_info["match"]
-        char_count = ocr_info["char_count"]
+        ocr_info = validate_ocr(doc_image, metadata.get("doc_hash", ""))
+        ocr_match = ocr_info.get("match", False)
+        char_count = ocr_info.get("char_count", 0)
 
         if char_count == 0:
-            # No text extracted — treat as inconclusive, not necessarily suspicious
             steps.append({
-                "name": "OCR Content Validation",
+                "name": "OCR Validation",
                 "status": "WARN",
-                "detail": "No text extracted from image (may be image-only document)",
+                "detail": "No text detected (image-based document)",
                 "icon": "📝"
             })
-            # Still valid if all prior steps pass
-            return _build_result(RESULT_VALID, steps, metadata, ocr_info,
-                                 "All cryptographic checks passed. OCR inconclusive (no text). Document is VALID.")
-        elif ocr_match:
+
+            return _build_result(
+                RESULT_VALID, steps, metadata, ocr_info,
+                "Cryptographic checks passed. OCR inconclusive. Document is valid."
+            )
+
+        if ocr_match:
             steps.append({
-                "name": "OCR Content Validation",
+                "name": "OCR Validation",
                 "status": "PASS",
-                "detail": f"Content hash matches ({char_count} chars extracted)",
+                "detail": f"Text hash matches ({char_count} chars)",
                 "icon": "📝"
             })
         else:
             steps.append({
-                "name": "OCR Content Validation",
+                "name": "OCR Validation",
                 "status": "FAIL",
-                "detail": f"Content hash mismatch ({char_count} chars extracted)",
+                "detail": f"Hash mismatch ({char_count} chars)",
                 "icon": "📝"
             })
 
+            return _build_result(
+                RESULT_SUSPICIOUS, steps, metadata, ocr_info,
+                "Content mismatch detected. Document may be altered."
+            )
+
     except Exception as e:
         ocr_info = {"error": str(e)}
+
         steps.append({
-            "name": "OCR Content Validation",
+            "name": "OCR Validation",
             "status": "ERROR",
-            "detail": f"OCR error: {str(e)}",
+            "detail": str(e),
             "icon": "📝"
         })
-        return _build_result(RESULT_VALID, steps, metadata, ocr_info,
-                             "Cryptographic checks passed. OCR unavailable. Document considered VALID.")
 
-    if not ocr_match:
-        return _build_result(RESULT_SUSPICIOUS, steps, metadata, ocr_info,
-                             "Encryption valid but content hash mismatch. Document content may have been altered. SUSPICIOUS.")
+        return _build_result(
+            RESULT_VALID, steps, metadata, ocr_info,
+            "OCR failed but cryptographic checks passed. Document considered valid."
+        )
 
-    return _build_result(RESULT_VALID, steps, metadata, ocr_info,
-                         "All 5 verification steps passed. Document is VALID and authentic.")
+    # =========================================================
+    # FINAL RESULT
+    # =========================================================
+    return _build_result(
+        RESULT_VALID, steps, metadata, ocr_info,
+        "All verification steps passed. Document is authentic."
+    )
 
+
+# ======================
+# Result builder
+# ======================
 
 def _build_result(result, steps, metadata, ocr_info, explanation):
     return {
@@ -220,3 +267,11 @@ def _build_result(result, steps, metadata, ocr_info, explanation):
         "steps_passed": sum(1 for s in steps if s["status"] == "PASS"),
         "steps_total": len(steps),
     }
+    def validate_expected(metadata, expected_doc_id=None, expected_owner=None):
+         if expected_doc_id and metadata["doc_id"] != expected_doc_id:
+            return False
+   
+    if expected_owner and metadata["owner"] != expected_owner:
+        return False
+    return True
+    

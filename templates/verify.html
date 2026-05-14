@@ -6,47 +6,31 @@
 
   <div class="page-header">
     <h1>🔍 Verify a Document</h1>
-    <p>Upload a (potentially sealed) document and the original institution logo to run the 5-step authentication pipeline.</p>
+    <p>Upload a sealed document to extract the embedded watermark and hidden message.</p>
   </div>
 
   <div class="alert alert-error" id="verify-error"></div>
 
   <!-- Upload Section -->
   <div class="card" id="verify-form">
-    <div class="card-title">Upload Files for Verification</div>
-    <div class="grid-2">
-      <div class="form-group">
-        <label>Document to Verify</label>
-        <div class="dropzone" data-preview="vdoc-preview">
-          <input type="file" id="v-doc-file" accept=".png,.jpg,.jpeg,.bmp,.tiff"/>
-          <div class="dropzone-icon">🔍</div>
-          <div class="dropzone-text">Drop document here or click</div>
-          <div class="dropzone-sub">The sealed (or suspect) document image</div>
-          <div class="dropzone-filename"></div>
-        </div>
-        <img class="img-preview" id="vdoc-preview" alt="Document preview"/>
+    <div class="card-title">Upload Document for Verification</div>
+    <div class="form-group">
+      <label>Document to Verify</label>
+      <div class="dropzone" data-preview="vdoc-preview">
+        <input type="file" id="v-doc-file" accept=".png,.jpg,.jpeg,.bmp,.tiff"/>
+        <div class="dropzone-icon">🔍</div>
+        <div class="dropzone-text">Drop document here or click</div>
+        <div class="dropzone-sub">The sealed document image</div>
+        <div class="dropzone-filename"></div>
       </div>
-      <div class="form-group">
-        <label>Reference Logo</label>
-        <div class="dropzone" data-preview="vlogo-preview">
-          <input type="file" id="v-logo-file" accept=".png,.jpg,.jpeg,.bmp"/>
-          <div class="dropzone-icon">🏛️</div>
-          <div class="dropzone-text">Drop logo here or click</div>
-          <div class="dropzone-sub">Same logo used during sealing</div>
-          <div class="dropzone-filename"></div>
-        </div>
-        <img class="img-preview" id="vlogo-preview" alt="Logo preview"/>
-      </div>
+      <img class="img-preview" id="vdoc-preview" alt="Document preview"/>
     </div>
 
     <div style="background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; margin-bottom:1.25rem;">
-      <div style="font-family:var(--mono); font-size:0.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:6px;">What will be checked</div>
+      <div style="font-family:var(--mono); font-size:0.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:6px;">What will be extracted</div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <span class="chip chip-pass">① Watermark</span>
-        <span class="chip chip-pass">② Stego Data</span>
-        <span class="chip chip-pass">③ Decryption</span>
-        <span class="chip chip-pass">④ Metadata</span>
-        <span class="chip chip-pass">⑤ OCR Hash</span>
+        <span class="chip chip-pass">② Hidden Message</span>
       </div>
     </div>
 
@@ -64,34 +48,16 @@
   <!-- Result -->
   <div id="verify-result" class="hidden">
 
-    <!-- Big result badge -->
-    <div id="result-badge" class="result-badge" style="color:#888;">
-      <div class="result-icon" id="r-icon">?</div>
-      <div class="result-label" id="r-label">PROCESSING</div>
-      <div class="result-explanation" id="r-explanation">Running checks...</div>
-    </div>
-
-    <!-- Steps breakdown -->
+    <!-- Extracted Watermark -->
     <div class="card">
-      <div class="card-title">Verification Steps</div>
-      <div style="font-family:var(--mono); font-size:0.72rem; color:var(--text-dim); margin-bottom:1rem;" id="steps-summary"></div>
-      <ul class="step-list" id="result-steps"></ul>
+      <div class="card-title">Extracted Watermark</div>
+      <img id="extracted-watermark" alt="Extracted watermark" style="max-width:100%; border:1px solid var(--border); border-radius:var(--radius-sm);"/>
     </div>
 
-    <!-- Metadata (if available) -->
-    <div class="card hidden" id="meta-card">
-      <div class="card-title">Decrypted Metadata</div>
-      <table class="meta-table" id="result-metadata"></table>
-    </div>
-
-    <!-- OCR Info (if available) -->
-    <div class="card hidden" id="ocr-card">
-      <div class="card-title">OCR Validation Details</div>
-      <table class="meta-table" id="ocr-meta"></table>
-      <div class="hidden" id="ocr-text-section">
-        <div style="font-family:var(--mono); font-size:0.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.08em; margin-top:1rem; margin-bottom:4px;">Extracted Text (truncated)</div>
-        <div class="ocr-text" id="ocr-text-content"></div>
-      </div>
+    <!-- Extracted Message -->
+    <div class="card">
+      <div class="card-title">Extracted Hidden Message</div>
+      <pre id="extracted-message" style="background:var(--code-bg); padding:1rem; border-radius:var(--radius-sm); font-family:var(--mono); white-space:pre-wrap;"></pre>
     </div>
 
     <button class="btn btn-secondary btn-full" onclick="resetVerify()" style="margin-top:0.5rem;">🔄 Verify Another Document</button>
@@ -103,11 +69,8 @@
 {% block scripts %}
 <script>
 const vLoaderMsgs = [
-  'Analyzing watermark pattern...',
-  'Scanning pixel LSBs...',
-  'Decrypting payload...',
-  'Validating metadata fields...',
-  'Running OCR engine...',
+  'Extracting watermark...',
+  'Extracting hidden message...',
 ];
 let vLoaderIdx = 0;
 let vLoaderTimer = null;
@@ -139,12 +102,10 @@ const resultIcons = {
 
 async function verifyDocument() {
   const docFile = document.getElementById('v-doc-file').files[0];
-  const logoFile = document.getElementById('v-logo-file').files[0];
   const errEl = document.getElementById('verify-error');
   errEl.className = 'alert alert-error';
 
   if (!docFile) return showVError('Please upload a document image to verify.');
-  if (!logoFile) return showVError('Please upload the reference logo image.');
 
   document.getElementById('verify-form').classList.add('hidden');
   document.getElementById('verify-result').classList.add('hidden');
@@ -154,7 +115,6 @@ async function verifyDocument() {
 
   const fd = new FormData();
   fd.append('document', docFile);
-  fd.append('logo', logoFile);
 
   try {
     const resp = await fetch('/verify', { method: 'POST', body: fd });
@@ -162,14 +122,20 @@ async function verifyDocument() {
     stopLoaderCycle();
     document.getElementById('verify-loader').classList.remove('active');
 
-    if (!data.success) {
-      showVError(data.error || 'Unknown error');
+    if (data.error) {
+      showVError(data.error);
       document.getElementById('verify-form').classList.remove('hidden');
       document.getElementById('verify-btn').disabled = false;
       return;
     }
 
-    renderResult(data);
+    // Display extracted watermark
+    document.getElementById('extracted-watermark').src = data.extracted_watermark;
+
+    // Display extracted message
+    document.getElementById('extracted-message').textContent = data.extracted_message || 'No message found';
+
+    document.getElementById('verify-result').classList.remove('hidden');
 
   } catch(e) {
     stopLoaderCycle();
